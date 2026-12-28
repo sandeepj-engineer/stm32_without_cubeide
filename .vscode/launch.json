@@ -1,0 +1,19 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug (external OpenOCD)",
+            "type": "cortex-debug",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/_builds/_bin/firmware.elf",
+            "servertype": "external",
+            "gdbTarget": "127.0.0.1:3333",
+            "gdbPath": "/home/gingerbread/dev/tools/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-gdb",
+            "armToolchainPath": "/home/gingerbread/dev/tools/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi/bin",
+            "toolchainPrefix": "arm-none-eabi",
+            "runToEntryPoint": "main",
+            "showDevDebugOutput": "raw"
+        }
+    ]
+}
