@@ -1,0 +1,19 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug (OpenOCD)",
+            "type": "cortex-debug",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/_builds/_bin/firmware.elf",
+            "servertype": "openocd",
+            "configFiles": ["interface/stlink.cfg", "target/stm32f4x.cfg"],
+            "gdbPath": "${env:HOME}/dev/tools/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-gdb",
+            "armToolchainPath": "${env:HOME}/dev/tools/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi/bin",
+            "toolchainPrefix": "arm-none-eabi",
+            "preLaunchTask": "build",
+            "runToEntryPoint": "main"
+        }
+    ]
+}
