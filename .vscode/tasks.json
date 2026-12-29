@@ -5,6 +5,9 @@
             "label": "build",
             "type": "shell",
             "command": "make",
+            "args": [
+                "TOOLCHAIN=${env:HOME}/dev/tools/arm-gnu-toolchain-15.3.rel1-x86_64-arm-none-eabi"
+            ],
             "group": { "kind": "build", "isDefault": true },
             "problemMatcher": "$gcc"
         }
