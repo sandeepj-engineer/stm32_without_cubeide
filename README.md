@@ -11,6 +11,7 @@ A starting point for bare-metal firmware on the STM32F407G-DISC1 (STM32F407VGT6)
 - [Writing your application](#writing-your-application)
 - [Flash](#flash)
 - [Debug in VS Code](#debug-in-vs-code)
+- [printf over SWO](#printf-over-swo)
 - [Code quality and CI](#code-quality-and-ci)
 - [Docker](#docker)
 - [Troubleshooting](#troubleshooting)
@@ -28,7 +29,8 @@ A starting point for bare-metal firmware on the STM32F407G-DISC1 (STM32F407VGT6)
 ├── codebase/
 │   ├── app/
 │   │   ├── main.c                Application entry point
-│   │   └── main.h                Application header
+│   │   ├── main.h                Application header
+│   │   └── swo.c                 Sends printf output over SWO
 │   └── drivers/                  Placeholder for peripheral drivers (empty)
 ├── core/
 │   ├── src/syscalls.c            Minimal newlib system calls
@@ -74,7 +76,7 @@ The linker reserves at least 512 bytes of heap and 1 KB of stack.
 
 ### System calls
 
-`syscalls.c` provides the stubs that newlib expects. `_write` and `_read` forward to `__io_putchar` and `__io_getchar`, which are not implemented, so there is **no console I/O** yet. To use `printf` over UART, implement `__io_putchar`.
+`syscalls.c` provides the stubs that newlib expects. Its `_write` passes each character to `__io_putchar`, which `swo.c` implements, so `printf` output goes to [SWO](#printf-over-swo). `__io_getchar` is not implemented, so there is no console input.
 
 ## Setup
 
@@ -163,7 +165,7 @@ Put your program in `codebase/app/main.c`; the startup code calls `main()`. In a
 make flash
 ```
 
-Stop OpenOCD first, because only one program can use the ST-LINK at a time.
+Stop any debug session first, because only one program can use the ST-LINK at a time.
 
 ## Debug in VS Code
 
@@ -175,17 +177,70 @@ The debug chain is: Cortex-Debug → GDB → OpenOCD → ST-LINK → STM32F407.
    code --install-extension marus25.cortex-debug
    ```
 
-2. In `.vscode/launch.json`, change `/home/gingerbread` in `gdbPath` and `armToolchainPath` to your home directory.
-3. Build with `make`, or press `Ctrl+Shift+B`.
-4. Connect the ST-LINK (mini-USB) port and start OpenOCD in a terminal. Leave it running:
+2. Install the toolchain in `~/dev/tools` (setup step 3). `.vscode/launch.json` looks for it there.
+3. Connect the board's ST-LINK (mini-USB) port.
+4. Press `F5`.
 
-   ```bash
-   openocd -f interface/stlink.cfg -f target/stm32f4x.cfg
+`F5` runs the `build` task, starts OpenOCD, flashes the firmware and stops at `main()`. You do not need to start OpenOCD yourself. `Ctrl+Shift+B` builds without debugging.
+
+### Debugging features
+
+**Register view.** Download the register description file once, from the project root:
+
+```bash
+curl -L -o .vscode/STM32F407.svd https://raw.githubusercontent.com/cmsis-svd/cmsis-svd-data/main/data/STMicro/STM32F407.svd
+```
+
+Then make sure the configuration in `launch.json` contains:
+
+```json
+"svdFile": "${workspaceFolder}/.vscode/STM32F407.svd",
+"liveWatch": { "enabled": true, "samplesPerSecond": 4 }
+```
+
+| Feature | How to use it |
+| --- | --- |
+| Peripheral registers | Open the **XPERIPHERALS** panel while paused. |
+| Live Watch | Add a global or `static` variable to see it change while the program runs. |
+| Conditional breakpoint | Right-click the line margin and enter a condition such as `i == 100`. |
+| Logpoint | Same menu. Prints a message without changing the code, pausing the CPU briefly. |
+| Break on Value Change | Right-click a variable to find what modifies it. |
+| Catch crashes | Add a function breakpoint on `Default_Handler` for unhandled faults and interrupts. |
+
+## printf over SWO
+
+SWO sends `printf` text to VS Code through the ST-LINK cable, without a UART.
+
+1. `codebase/app/swo.c` sends each character to ITM port 0. It must be listed in `SRCS` in the Makefile.
+2. The configuration in `launch.json` must contain:
+
+   ```json
+   "swoConfig": {
+       "enabled": true,
+       "source": "probe",
+       "cpuFrequency": 16000000,
+       "swoFrequency": 2000000,
+       "decoders": [{ "type": "console", "port": 0, "label": "printf" }]
+   }
    ```
 
-5. Select **Debug (external OpenOCD)** and press `F5`. The firmware is flashed and execution stops at `main()`.
+3. Print from your code:
 
-`F5` does **not** build first. After changing code, stop the session, rebuild, and start again.
+   ```c
+   #include <stdio.h>
+
+   printf("count = %d\n", count);
+   ```
+
+4. Press `F5`, press `F5` again to continue past `main()`, and select **SWO: printf** in the Terminal panel.
+
+| If | Check |
+| --- | --- |
+| Nothing appears | The program is running, not paused, and the text ends in `\n`. |
+| Text is garbled or missing | `cpuFrequency` matches the real clock (16 MHz unless you configure the PLL). |
+| Still blank | `PB3` (SWO) is not used by your code and is connected to the ST-LINK on your board revision. |
+
+For floating-point output, enable the FPU and add `-u _printf_float` to the linker flags.
 
 ## Code quality and CI
 
@@ -230,9 +285,9 @@ docker build -t arm-gnu-toolchain-15.3.rel1 -f tools/dockerfile tools
 | Problem | Fix |
 | --- | --- |
 | `arm-none-eabi-gcc: No such file or directory` | Set `TOOLCHAIN` (setup step 4). |
-| `Connection timed out` when pressing `F5` | Start OpenOCD first. |
+| `Connection timed out` when pressing `F5` | Close any OpenOCD you started yourself (`pkill openocd`) and try again. |
 | `open failed` | Check the data cable and that `lsusb` lists STMicroelectronics. |
-| ST-LINK busy | Run `pkill openocd`, then try again. |
+| ST-LINK busy | Stop the debug session, run `pkill openocd`, then try again. |
 | `LIBUSB_ERROR_ACCESS` | Unplug and replug the board; check the udev rules. |
 | `clang-format-21: No such file or directory` | See [Code quality and CI](#code-quality-and-ci). |
 
