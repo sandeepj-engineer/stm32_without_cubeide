@@ -31,7 +31,8 @@ LDSCRIPT    := STM32F407VGTX_FLASH.ld
 SRCS := \
 $(CORE_DIR)/startup/startup_stm32f407vgtx.s \
 $(CORE_DIR)/src/syscalls.c \
-$(SRC_DIR)/main.c
+$(SRC_DIR)/main.c \
+$(SRC_DIR)/swo.c
 
 # NOTE: if main.c or the startup file call any HAL functions (very likely,
 # given USE_HAL_DRIVER is defined below) or SystemInit(), you also need the
